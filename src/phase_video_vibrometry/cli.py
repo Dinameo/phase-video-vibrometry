@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+import json
+from pathlib import Path
 
 from phase_video_vibrometry import __version__
+from phase_video_vibrometry.baseline import run_v1_linear_evm, run_v2_sparse_lk
+from phase_video_vibrometry.synthetic import (
+    generate_synthetic_vibration,
+    load_input_sequence,
+    save_sequence_npz,
+    save_video,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,43 +37,115 @@ def build_parser() -> argparse.ArgumentParser:
 
     synth_parser = subparsers.add_parser(
         "generate-synthetic",
-        help="Generate synthetic sub-pixel vibration frame sequences with exact Hz ground truth (Phase 2).",
+        help="Generate synthetic sub-pixel vibration frame sequences with exact Hz ground truth.",
     )
     synth_parser.add_argument(
         "--output-dir",
         default="outputs/synthetic",
         help="Directory where synthetic sequences and ground-truth metadata will be saved.",
     )
+    synth_parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed.")
+    synth_parser.add_argument("--num-frames", type=int, default=128, help="Number of frames T.")
+    synth_parser.add_argument("--height", type=int, default=96, help="Frame height in pixels.")
+    synth_parser.add_argument("--width", type=int, default=96, help="Frame width in pixels.")
+    synth_parser.add_argument("--fs", type=float, default=100.0, help="Sampling rate in Hz.")
     synth_parser.add_argument(
-        "--seed",
+        "--freq",
+        type=float,
+        nargs="+",
+        default=[7.37],
+        help="Ground-truth vibration frequency (or frequencies) in Hz.",
+    )
+    synth_parser.add_argument(
+        "--amplitude",
+        type=float,
+        nargs="+",
+        default=[0.10],
+        help="Sub-pixel vibration amplitude(s) in pixels.",
+    )
+    synth_parser.add_argument(
+        "--alpha",
+        type=float,
+        default=15.0,
+        help="Ground-truth motion magnification factor alpha.",
+    )
+    synth_parser.add_argument(
+        "--noise-std",
+        type=float,
+        default=0.0,
+        help="Gaussian sensor noise standard deviation (gray levels).",
+    )
+    synth_parser.add_argument(
+        "--channels",
         type=int,
-        default=42,
-        help="Random seed for deterministic generation.",
+        choices=[1, 3],
+        default=1,
+        help="Number of channels: 1 (grayscale) or 3 (BGR).",
+    )
+    synth_parser.add_argument(
+        "--save-video",
+        action="store_true",
+        help="Also export .avi video files alongside the .npz archive.",
     )
 
     analyze_parser = subparsers.add_parser(
         "analyze",
-        help="Measure structural vibration frequency (Hz) and optionally magnify micro-motion (Phase 2-3).",
+        help="Measure structural vibration frequency (Hz) and optionally magnify micro-motion.",
     )
     analyze_parser.add_argument(
         "--input",
-        help="Path to input video or frame sequence.",
+        required=False,
+        help="Path to input video (.avi/.mp4) or sequence (.npz/.npy).",
     )
     analyze_parser.add_argument(
+        "--fs",
         "--fps",
+        dest="fs",
         type=float,
-        default=60.0,
-        help="Sampling frame rate in Hz.",
+        default=None,
+        help=(
+            "True sampling rate in Hz (overrides container FPS; mandatory for high-speed "
+            "slow-motion videos such as guitar.mp4 where container is 29.97 fps but fs=600 Hz)."
+        ),
+    )
+    analyze_parser.add_argument(
+        "--method",
+        choices=["v1-linear", "v2-lk"],
+        default="v1-linear",
+        help="Vibrometry / magnification method to run.",
+    )
+    analyze_parser.add_argument(
+        "--freq-min",
+        type=float,
+        default=1.0,
+        help="Lower cutoff frequency of temporal bandpass filter (Hz).",
+    )
+    analyze_parser.add_argument(
+        "--freq-max",
+        type=float,
+        default=20.0,
+        help="Upper cutoff frequency of temporal bandpass filter (Hz).",
+    )
+    analyze_parser.add_argument(
+        "--alpha",
+        type=float,
+        default=0.0,
+        help="Motion magnification factor alpha (0 disables magnification).",
     )
     analyze_parser.add_argument(
         "--output-dir",
         default="outputs/analyze",
-        help="Directory to write spectral diagnostics and magnified outputs.",
+        help="Directory to write JSON report and optional magnified video.",
+    )
+    analyze_parser.add_argument(
+        "--save-video",
+        action="store_true",
+        help="Export magnified frames to magnified.avi when alpha > 0.",
     )
 
     eval_parser = subparsers.add_parser(
         "evaluate",
-        help="Evaluate frequency estimation accuracy, SNR, and ablation metrics (Phase 2 & 4).",
+        help="Evaluate frequency estimation accuracy, SNR, and ablation metrics (Phase 4).",
     )
     eval_parser.add_argument(
         "--dataset-dir",
@@ -77,6 +158,91 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def _cmd_generate_synthetic(args: argparse.Namespace) -> int:
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    dataset = generate_synthetic_vibration(
+        num_frames=args.num_frames,
+        height=args.height,
+        width=args.width,
+        fs=args.fs,
+        frequencies=args.freq,
+        amplitudes=args.amplitude,
+        alpha=args.alpha,
+        noise_std=args.noise_std,
+        channels=args.channels,
+        seed=args.seed,
+    )
+
+    npz_path = save_sequence_npz(out_dir / "synthetic_sequence.npz", dataset)
+    meta_path = out_dir / "metadata.json"
+    meta_path.write_text(json.dumps(dataset.metadata, indent=2), encoding="utf-8")
+
+    if args.save_video:
+        save_video(out_dir / "synthetic_input.avi", dataset.frames, fps=min(args.fs, 60.0))
+        if dataset.gt_magnified_frames is not None:
+            save_video(
+                out_dir / "synthetic_gt_magnified.avi",
+                dataset.gt_magnified_frames,
+                fps=min(args.fs, 60.0),
+            )
+
+    print(f"Saved synthetic sequence to {npz_path} (fs={dataset.fs} Hz, freqs={dataset.frequencies})")
+    return 0
+
+
+def _cmd_analyze(args: argparse.Namespace) -> int:
+    if not args.input:
+        raise SystemExit("Error: --input is required for 'analyze'.")
+
+    frames, detected_fs = load_input_sequence(args.input)
+    fs = float(args.fs) if args.fs is not None else detected_fs
+    if fs is None or fs <= 0.0:
+        raise SystemExit("Error: sampling rate could not be determined; pass --fs <Hz>.")
+
+    if args.method == "v1-linear":
+        result = run_v1_linear_evm(
+            frames=frames,
+            fs=fs,
+            freq_min=args.freq_min,
+            freq_max=args.freq_max,
+            alpha=args.alpha,
+        )
+    elif args.method == "v2-lk":
+        result = run_v2_sparse_lk(
+            frames=frames,
+            fs=fs,
+            freq_min=args.freq_min,
+            freq_max=args.freq_max,
+        )
+    else:
+        raise SystemExit(f"Unsupported method: {args.method}")
+
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report = {
+        "method": result.method,
+        "input": str(args.input),
+        "fs_hz": fs,
+        "dominant_frequency_hz": result.dominant_frequency_hz,
+        "peak_snr_db": result.peak_snr_db,
+        "runtime_ms_per_frame": result.runtime_ms_per_frame,
+        "details": result.details,
+    }
+    report_path = out_dir / "report.json"
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    if args.save_video and result.magnified_frames is not None:
+        save_video(out_dir / "magnified.avi", result.magnified_frames, fps=min(fs, 60.0))
+
+    print(
+        f"[{result.method}] f_hat={result.dominant_frequency_hz:.4f} Hz | "
+        f"SNR={result.peak_snr_db:.2f} dB | {result.runtime_ms_per_frame:.2f} ms/frame"
+    )
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -92,8 +258,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
 
+    if args.command == "generate-synthetic":
+        return _cmd_generate_synthetic(args)
+    if args.command == "analyze":
+        return _cmd_analyze(args)
+
     print(
-        f"Command '{args.command}' is scaffolded in Phase 1 and will be implemented in upcoming phases."
+        f"Command '{args.command}' is scaffolded in Phase 1 and will be implemented in Phase 4."
     )
     return 0
 
