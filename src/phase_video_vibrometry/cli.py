@@ -9,6 +9,7 @@ from pathlib import Path
 
 from phase_video_vibrometry import __version__
 from phase_video_vibrometry.baseline import run_v1_linear_evm, run_v2_sparse_lk
+from phase_video_vibrometry.eval import run_full_evaluation
 from phase_video_vibrometry.magnify import run_csp_pipeline
 from phase_video_vibrometry.synthetic import (
     generate_synthetic_vibration,
@@ -170,16 +171,32 @@ def build_parser() -> argparse.ArgumentParser:
 
     eval_parser = subparsers.add_parser(
         "evaluate",
-        help="Evaluate frequency estimation accuracy, SNR, and ablation metrics (Phase 4).",
+        help="Evaluate frequency estimation accuracy, SNR, and V1-V5 ablation metrics.",
     )
     eval_parser.add_argument(
         "--dataset-dir",
-        help="Path to dataset directory containing sequences and ground-truth frequencies.",
+        default="data/real_videos",
+        help="Path to real video dataset directory containing manifest.json.",
+    )
+    eval_parser.add_argument(
+        "--output-dir",
+        default="docs/benchmarks",
+        help="Directory to write eval_summary.json, synthetic_ablation.csv, and real_videos_eval.csv.",
     )
     eval_parser.add_argument(
         "--output-json",
-        default="outputs/eval_report.json",
-        help="Path to save the quantitative evaluation report.",
+        default=None,
+        help="Optional legacy path to copy the quantitative evaluation JSON summary.",
+    )
+    eval_parser.add_argument(
+        "--skip-real",
+        action="store_true",
+        help="Skip real MIT CSAIL video evaluation and run synthetic V1-V5 ablation only.",
+    )
+    eval_parser.add_argument(
+        "--auto-download",
+        action="store_true",
+        help="Automatically download real MIT CSAIL videos if not present locally.",
     )
 
     return parser
@@ -283,6 +300,29 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    summary = run_full_evaluation(
+        real_videos_dir=args.dataset_dir,
+        output_dir=args.output_dir,
+        include_real_videos=not args.skip_real,
+        auto_download=args.auto_download,
+    )
+    if args.output_json:
+        legacy_path = Path(args.output_json)
+        legacy_path.parent.mkdir(parents=True, exist_ok=True)
+        legacy_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    v5 = summary["synthetic_summary_by_method"]["v5-csp-subbin"]
+    print(
+        f"Evaluation complete -> {args.output_dir} | "
+        f"V5 mean MAE={v5['mean_abs_err_hz']:.4f} Hz | "
+        f"V5 mean SNR={v5['mean_peak_snr_db']:.2f} dB | "
+        f"V5 mean PSNR={v5['mean_mag_psnr_db']:.2f} dB | "
+        f"real_videos={len(summary['real_videos_eval'])}"
+    )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint returning a process exit code."""
     parser = build_parser()
@@ -300,10 +340,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_generate_synthetic(args)
     if args.command == "analyze":
         return _cmd_analyze(args)
+    if args.command == "evaluate":
+        return _cmd_evaluate(args)
 
-    print(
-        f"Command '{args.command}' is scaffolded in Phase 1 and will be implemented in Phase 4."
-    )
+    parser.print_help()
     return 0
 
 
