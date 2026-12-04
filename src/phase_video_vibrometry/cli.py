@@ -9,6 +9,7 @@ from pathlib import Path
 
 from phase_video_vibrometry import __version__
 from phase_video_vibrometry.baseline import run_v1_linear_evm, run_v2_sparse_lk
+from phase_video_vibrometry.magnify import run_csp_pipeline
 from phase_video_vibrometry.synthetic import (
     generate_synthetic_vibration,
     load_input_sequence,
@@ -110,8 +111,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     analyze_parser.add_argument(
         "--method",
-        choices=["v1-linear", "v2-lk"],
-        default="v1-linear",
+        choices=["v1-linear", "v2-lk", "v3-csp-raw", "v4-csp-denoised", "v5-csp-subbin"],
+        default="v5-csp-subbin",
         help="Vibrometry / magnification method to run.",
     )
     analyze_parser.add_argument(
@@ -131,6 +132,30 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.0,
         help="Motion magnification factor alpha (0 disables magnification).",
+    )
+    analyze_parser.add_argument(
+        "--num-scales",
+        type=int,
+        default=3,
+        help="Number of spatial octave scales K for Complex Steerable Pyramid.",
+    )
+    analyze_parser.add_argument(
+        "--num-orientations",
+        type=int,
+        default=4,
+        help="Number of orientation bands M for Complex Steerable Pyramid (e.g. 2 or 4).",
+    )
+    analyze_parser.add_argument(
+        "--spatial-sigma",
+        type=float,
+        default=2.0,
+        help="Gaussian sigma (px) for amplitude-weighted spatial phase smoothing.",
+    )
+    analyze_parser.add_argument(
+        "--phase-limit",
+        type=float,
+        default=3.141592653589793,
+        help="Phase clamping limit (radians) during motion magnification.",
     )
     analyze_parser.add_argument(
         "--output-dir",
@@ -217,6 +242,19 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
             fs=fs,
             freq_min=args.freq_min,
             freq_max=args.freq_max,
+        )
+    elif args.method in ("v3-csp-raw", "v4-csp-denoised", "v5-csp-subbin"):
+        result = run_csp_pipeline(
+            frames=frames,
+            fs=fs,
+            freq_min=args.freq_min,
+            freq_max=args.freq_max,
+            method=args.method,
+            alpha=args.alpha,
+            num_scales=args.num_scales,
+            num_orientations=args.num_orientations,
+            spatial_sigma=args.spatial_sigma,
+            phase_limit=args.phase_limit,
         )
     else:
         raise SystemExit(f"Unsupported method: {args.method}")
