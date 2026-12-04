@@ -3,44 +3,57 @@
 Đo tần số rung kết cấu không tiếp xúc (Hz) và khuếch đại chuyển động vi mô (*Phase-Based Video Vibrometry & Motion Magnification*) bằng **Thị giác máy tính cổ điển & Xử lý tín hiệu đa tỷ lệ thuần túy**.
 
 > **Cam kết 0% AI / ML / DL (Pure Classical CV & Signal Processing):**
-> Dự án tuyệt đối **không** sử dụng bất kỳ mô hình học sâu, mạng nơ-ron hay thư viện Machine Learning nào (`torch`, `tensorflow`, `keras`, `onnx`, `scikit-learn`, `ultralytics`, `cv2.dnn`, v.v.). Toàn bộ pipeline dựa trên phân rã `Complex Steerable Pyramid` trong miền tần số 2D, lọc số `Butterworth/IIR` và ước lượng mật độ phổ công suất `1D FFT / Welch PSD`, được bảo vệ xuyên suốt bằng bài kiểm thử tự động `test_zero_ai_dependencies_and_imports`.
+> Dự án tuyệt đối **không** sử dụng bất kỳ mô hình học sâu, mạng nơ-ron hay thư viện Machine Learning nào (`torch`, `tensorflow`, `keras`, `onnx`, `scikit-learn`, `ultralytics`, `cv2.dnn`, `cv2.ml`, v.v.). Toàn bộ pipeline dựa trên phân rã `Complex Steerable Pyramid` trong miền tần số 2D, lọc số `Butterworth/IIR` không trễ pha (`sosfiltfilt`) và phân tích phổ `1D FFT / Welch PSD`, được bảo vệ xuyên suốt trên cả `src/`, `scripts/` và `pyproject.toml` bằng bài kiểm thử AST tự động `test_zero_ai_dependencies_and_imports`.
 
 ---
 
-## Mục tiêu bài toán
+## Điểm nổi bật & Kết quả chính
 
-Trích xuất tín hiệu dao động dưới mức điểm ảnh (*sub-pixel micro-vibration*) trực tiếp từ chuỗi khung hình video mà không cần cảm biến gia tốc tiếp xúc, phục vụ:
-
-- **Đo tần số riêng kết cấu (Modal Frequency Identification — Hz):** Xác định chính xác các đỉnh tần số dao động cơ học với sai số cực nhỏ ngay cả khi biên độ dịch chuyển chỉ ở mức `0.01–0.5 pixel`.
-- **Khuếch đại chuyển động vi mô (Phase-Based Motion Magnification):** Phóng đại dao động trong dải tần số quan tâm mà ít khuếch đại nhiễu cộng so với phương pháp Eulerian tuyến tính theo cường độ sáng.
-- **Chạy hoàn toàn trên CPU & Kiểm chứng định lượng:** Không cần GPU, kiểm chứng cả trên video tổng hợp có tần số ground-truth toán học tuyệt đối (Pha 2) và subset video rung kết cấu thật hợp lệ license kèm xác thực SHA-256 (Pha 4).
-
----
-
-## Kiến trúc toán học cốt lõi dự kiến
-
-1. **Phân rã `Complex Steerable Pyramid` (Miền tần số không gian 2D):**
-   - Phân tách mỗi khung hình $I(x, y, t)$ thành các dải con định hướng phức $A_{\omega,\theta}(x, y, t) e^{i\phi_{\omega,\theta}(x, y, t)}$ trong miền Fourier 2D bằng các bộ lọc hướng cầu phương (*quadrature pair*).
-   - Theo định lý dịch chuyển Fourier, dao động dịch chuyển nhỏ $\delta(t)$ tỷ lệ tuyến tính trực tiếp với biến thiên pha cục bộ $\Delta\phi(x, y, t)$.
-2. **Lọc thông dải pha theo thời gian (`Butterworth / IIR Bandpass Filtering`):**
-   - Gỡ quấn pha (*phase unwrapping*) và áp dụng bộ lọc thông dải không dịch pha (`scipy.signal.sosfiltfilt` với cấu trúc SOS của `Butterworth`) để cô lập dải tần số rung mục tiêu và loại bỏ trôi DC cũng như nhiễu tần số cao.
-3. **Phân tích phổ rung (`1D FFT / Welch PSD`) & Tái tạo khuếch đại:**
-   - Tổng hợp tín hiệu pha theo trọng số biên độ ($A^2$-weighted spatial pooling), tính phổ `1D FFT` (có cửa sổ Hann & nội suy đỉnh parabol) và `Welch Power Spectral Density (PSD)` để ước lượng tần số rung (Hz) và tỷ số SNR.
-   - Khuếch đại pha cục bộ $\phi' = \phi_0 + \alpha \cdot \Delta\phi_{\text{filtered}}$ và biến đổi ngược kim tự tháp để tái tạo video khuếch đại chuyển động.
+- **Tái tạo hoàn hảo Complex Steerable Pyramid ($\alpha = 0$):** Max Abs Error = `1.705e-13`, RMSE = `4.747e-14`, PSNR = `314.6 dB` (vector hóa toàn bộ trục thời gian `T` trên CPU).
+- **Độ chính xác đo tần số Sub-Hz vượt độ phân giải bin FFT ($\Delta f = 0.78125\text{ Hz}$):** Trên 7 kịch bản dao động vi mô tổng hợp ($A_0 \in [0.02, 0.15]\text{ px}$, nhiễu $\sigma \in [0, 4]\text{ DN}$), cấu hình đề xuất **`V5`** đạt sai số trung bình **`0.0084 Hz`** (`0.172%`) — chính xác hơn **35 lần** so với `V1–V4` (`0.2950 Hz`).
+- **Khuếch đại chuyển động bền vững với nhiễu cảm biến:** Trên kênh độ chói `Y` (`YCrCb`) kèm Phase Clamping, **`V5`** đạt `38.02 dB` PSNR (`0.9644` SSIM) so với Ground-Truth giải tích, vượt `+9.82 dB` so với `V1` Linear Intensity EVM (`28.20 dB`, `0.7297` SSIM).
+- **Kiểm chứng trên 4 video thực tế MIT CSAIL:** Hỗ trợ bắt buộc tham số `--fs <Hz>` ghi đè container FPS cho video high-speed (`guitar.mp4` @ `600.0 Hz` lưu ở container `29.97 fps`).
 
 ---
 
-## Lộ trình 5 giai đoạn
+## Kết quả Định lượng (Trích trực tiếp từ `docs/benchmarks/`)
 
-| Giai đoạn | Nhánh Git | Mục tiêu chính |
-| :--- | :--- | :--- |
-| **Pha 1** | `chore/init-repo` | Khởi tạo khung dự án, cấu hình `pyproject.toml`, tài liệu kế hoạch và bài kiểm thử bảo vệ 0% AI. |
-| **Pha 2** | `feat/phase2-baseline` | Bộ sinh video rung tổng hợp có tần số/biên độ ground-truth toán học tuyệt đối + baseline quang học + CLI. |
-| **Pha 3** | `feat/phase3-core-algorithms` | Triển khai `Complex Steerable Pyramid`, lọc pha `Butterworth/IIR`, `1D FFT / Welch PSD` và tái tạo khuếch đại vector hóa trên CPU. |
-| **Pha 4** | `feat/phase4-ablation-eval` | Tải subset video rung thật hợp lệ license (xác thực SHA-256), đánh giá sai số tần số (Hz)/SNR và bảng Ablation. |
-| **Pha 5** | `docs/phase5-release` → `main` | Sinh bộ ảnh kiểm chứng `docs/assets/*.png`, hoàn thiện tài liệu, vượt QA Gate độc lập và phát hành GitHub. |
+### 1. Bảng Ablation `V1–V5` trên 7 Kịch bản Tổng hợp Sub-Pixel
 
-Chi tiết kỹ thuật từng giai đoạn xem tại [docs/plan.md](docs/plan.md).
+| Cấu hình | Thành phần thuật toán | Mean MAE (Hz) $\downarrow$ | Max Err (Hz) $\downarrow$ | Mean Peak SNR (dB) $\uparrow$ | Mean Mag PSNR (dB) $\uparrow$ | Mean Mag SSIM $\uparrow$ | Runtime (ms/frame) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`v1-linear`** | Laplacian Pyramid + Butterworth trên cường độ (Linear EVM) | `0.2950` | `0.3388` | `28.42` | `28.20` | `0.7297` | `0.572` |
+| **`v2-lk`** | Shi-Tomasi + Pyramidal Lucas-Kanade Optical Flow + 1D FFT | `0.2950` | `0.3388` | `44.76` | — | — | `0.410` |
+| **`v3-csp-raw`** | CSP + pha thô $\Delta\phi$ + `unwrap` + `sosfiltfilt` + Argmax | `0.2950` | `0.3388` | `48.34` | `37.23` | `0.9431` | `9.870` |
+| **`v4-csp-denoised`** | `V3` + Amplitude-Weighted Spatial Smoothing ($W = A^2$) | `0.2950` | `0.3388` | `48.10` | `38.02` | `0.9644` | `11.930` |
+| **`v5-csp-subbin`** | **`V4` + Parabolic Log-Magnitude Sub-bin Peak (Proposed)** | **`0.0084`** | **`0.0153`** | **`48.10`** | **`38.02`** | **`0.9644`** | `13.006` |
+
+### 2. Đo Tần số Rung trên 4 Video Thực tế MIT CSAIL
+
+| Video | Độ phân giải | Container FPS → True $f_s$ | $\hat{f}_{V5}$ (Hz) | Peak SNR `V5` (dB) | Dải tham chiếu vật lý | Trạng thái |
+| :--- | :---: | :---: | :---: | :---: | :--- | :---: |
+| **`guitar.mp4`** | `432x192` | `29.97` → **`600.0 Hz`** | **`80.8969`** | **`27.38`** | `72.0–115.0 Hz` (Dây E2 ~82.4 Hz) | **PASS** |
+| **`crane_crop.avi`** | `280x280` | `24.00` → **`24.0 Hz`** | **`0.2229`** | **`20.43`** | `0.20–0.45 Hz` (Dao động cần cẩu) | **PASS** |
+| **`wrist.mp4`** | `640x352` | `30.00` → **`30.0 Hz`** | **`1.0136`** | **`16.51`** | `1.00–1.60 Hz` (Mạch cổ tay ~61 bpm) | **PASS** |
+| **`baby.mp4`** | `960x544` | `30.00` → **`30.0 Hz`** | **`0.5364`** | **`15.49`** | `0.35–0.90 Hz` (Nhịp thở ~32 lần/phút) | **PASS** |
+
+Chi tiết phân tích từng kịch bản và mã SHA-256 xem tại [docs/evaluation.md](docs/evaluation.md).
+
+---
+
+## Minh họa Kiểm chứng (`docs/assets/`)
+
+### 1. Bộ lọc Complex Steerable Pyramid & Tái tạo Hoàn hảo ($\alpha = 0$)
+![CSP Filter Bank and Perfect Reconstruction](docs/assets/csp_filterbank_and_reconstruction.png)
+
+### 2. So sánh Ablation `V1–V5`, Nội suy Sub-bin & Khuếch đại Kymograph
+![Synthetic Ablation V1-V5 and Kymographs](docs/assets/synthetic_ablation_vibrometry.png)
+
+### 3. Phổ Tần số Đo trên 4 Video Thực tế MIT CSAIL
+![Real Videos Vibrometry Spectra](docs/assets/real_videos_vibrometry_spectra.png)
+
+### 4. Đối chiếu Kymograph Trước ($\alpha = 0$) và Sau Khuếch đại Pha ($\alpha > 0$)
+![Motion Magnification Kymographs](docs/assets/motion_magnification_kymographs.png)
 
 ---
 
@@ -48,33 +61,64 @@ Chi tiết kỹ thuật từng giai đoạn xem tại [docs/plan.md](docs/plan.m
 
 ```text
 phase-video-vibrometry/
-├── pyproject.toml                  # Cấu hình gói, dependencies thuần cổ điển và CLI entrypoint
-├── .gitignore                      # Loại trừ dữ liệu nặng/video/cache, giữ ngoại lệ docs/assets/*.png
-├── README.md                       # Tổng quan dự án, kiến trúc và hướng dẫn sử dụng
+├── pyproject.toml                           # Cấu hình gói thuần cổ điển (NumPy, SciPy, OpenCV, Matplotlib)
+├── .gitignore                               # Loại trừ data/, outputs/, video gốc; giữ docs/assets/ & docs/benchmarks/
+├── README.md                                # Tổng quan, bảng kết quả và hình ảnh kiểm chứng
 ├── docs/
-│   └── plan.md                     # Kế hoạch kỹ thuật chi tiết 5 giai đoạn & tiêu chí nghiệm thu
-├── src/
-│   └── phase_video_vibrometry/
-│       ├── __init__.py             # Khai báo phiên bản gói (__version__)
-│       └── cli.py                  # Giao diện dòng lệnh (phase-video-vibrometry)
+│   ├── plan.md                              # Kế hoạch kỹ thuật 5 giai đoạn
+│   ├── evaluation.md                        # Báo cáo định lượng chi tiết & Ablation V1-V5
+│   ├── assets/                              # 4 ảnh kiểm chứng trực quan PNG tất định
+│   └── benchmarks/                          # Kết quả định lượng JSON & CSV (eval_summary.json, *.csv)
+├── scripts/
+│   ├── download_real_videos.py              # Tải & xác thực SHA-256 cho 4 video MIT CSAIL vào data/real_videos/
+│   └── generate_verification_assets.py      # Sinh tất định 4 ảnh kiểm chứng vào docs/assets/
+├── src/phase_video_vibrometry/
+│   ├── __init__.py                          # Public API & __version__
+│   ├── cli.py                               # CLI: generate-synthetic, analyze (--fs, --method), evaluate
+│   ├── synthetic.py                         # Bộ sinh dao động sub-pixel giải tích Fourier & GT magnified video
+│   ├── metrics.py                           # MAE, Rel Error, Spectral Peak SNR (dB), PSNR, SSIM, Runtime
+│   ├── baseline.py                          # Baseline V1 (Linear Intensity EVM) & V2 (Sparse LK Optical Flow)
+│   ├── pyramid_csp.py                       # 2D Complex Steerable Pyramid vector hóa (Perfect Reconstruction < 1e-10)
+│   ├── vibrometry.py                        # Đo tần số sub-Hz (V3/V4/V5: unwrap, sosfiltfilt, A^2 smoothing, Parabolic)
+│   ├── magnify.py                           # Khuếch đại chuyển động pha trên kênh Y (YCrCb) + Phase Clamping
+│   ├── dataset.py                           # Quản lý & kiểm chứng SHA-256 tập video thực tế MIT CSAIL
+│   └── eval.py                              # Pipeline đánh giá định lượng & xuất CSV/JSON
 └── tests/
-    └── test_smoke.py               # Kiểm thử smoke CLI và Zero-AI guard test (AST + pyproject.toml)
+    ├── test_smoke.py                        # Smoke CLI & Zero-AI AST guard (quét src/, scripts/, pyproject.toml)
+    ├── test_phase2_baseline.py              # Kiểm thử bộ sinh tổng hợp, metrics, V1/V2 & CLI --fs override
+    ├── test_phase3_core.py                  # Kiểm thử CSP PR < 1e-10, V5 sub-Hz < 0.05 Hz & PSNR vượt V1
+    └── test_phase4_eval.py                  # Kiểm thử pipeline evaluate và tính nhất quán JSON/CSV
 ```
 
 ---
 
-## Cài đặt & Kiểm thử
+## Cài đặt & Tái lập Thực nghiệm từ đầu
 
 Yêu cầu **Python >= 3.11**.
 
 ```bash
-# Cài đặt ở chế độ phát triển kèm công cụ kiểm thử
+# 1. Cài đặt gói ở chế độ phát triển kèm pytest
 pip install -e ".[dev]"
 
-# Kiểm tra CLI
-phase-video-vibrometry --version
-phase-video-vibrometry --help
+# 2. Tải và xác thực SHA-256 cho 4 video thực tế MIT CSAIL (lưu vào data/real_videos/, gitignored)
+python scripts/download_real_videos.py
 
-# Chạy toàn bộ bộ kiểm thử
-pytest -q
+# 3. Chạy toàn bộ benchmark Ablation V1-V5 + 4 video thực tế -> docs/benchmarks/
+phase-video-vibrometry evaluate --dataset-dir data/real_videos --output-dir docs/benchmarks
+
+# 4. Sinh lại 4 ảnh kiểm chứng trực quan -> docs/assets/
+python scripts/generate_verification_assets.py
+
+# 5. Chạy phân tích đơn lẻ trên video high-speed (ví dụ guitar.mp4 với --fs 600.0)
+phase-video-vibrometry analyze --input data/real_videos/guitar.mp4 --fs 600.0 \
+    --method v5-csp-subbin --freq-min 70 --freq-max 125 --alpha 25 --save-video
+
+# 6. Chạy toàn bộ bộ kiểm thử (bao gồm Zero-AI AST guard trên src/ và scripts/)
+pytest -v
 ```
+
+---
+
+## Nguồn dữ liệu & Trích dẫn
+- **Wu et al., SIGGRAPH 2012 (MIT CSAIL EVM):** `guitar.mp4`, `wrist.mp4`, `baby.mp4` (`https://people.csail.mit.edu/mrub/vidmag/`).
+- **Wadhwa et al., SIGGRAPH 2013 (MIT CSAIL Phase-Based Motion Processing):** `crane_crop.avi` (`https://people.csail.mit.edu/nwadhwa/phase-video/`).

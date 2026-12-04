@@ -15,6 +15,7 @@ from phase_video_vibrometry.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = REPO_ROOT / "src"
+SCRIPTS_DIR = REPO_ROOT / "scripts"
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 FORBIDDEN_AI_PACKAGES = frozenset(
@@ -123,6 +124,8 @@ def test_zero_ai_dependencies_and_imports() -> None:
     assert not dep_violations, f"Forbidden AI/ML dependencies found: {dep_violations}"
 
     py_files = sorted(SRC_DIR.rglob("*.py"))
+    if SCRIPTS_DIR.exists():
+        py_files.extend(sorted(SCRIPTS_DIR.rglob("*.py")))
     assert py_files, f"Expected Python source files under {SRC_DIR}"
 
     forbidden_cv2_submodules = frozenset({"dnn", "ml"})
