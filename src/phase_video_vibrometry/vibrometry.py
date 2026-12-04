@@ -12,6 +12,7 @@ Implements ablation configurations V3, V4, and V5:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import time
 from typing import Any
 
@@ -302,3 +303,140 @@ def run_csp_vibrometry(
     )
     result.runtime_ms_per_frame = runtime_ms_per_frame(time.perf_counter() - t_start, num_frames)
     return result
+
+
+@dataclass
+class SlidingVibrometryResult:
+    """Sliding-window real-time frequency estimation trace along a 1D phase signal."""
+
+    frame_indices: np.ndarray
+    times_s: np.ndarray
+    f_realtime_hz: np.ndarray
+    snr_db: np.ndarray
+    freqs_hz: np.ndarray
+    spectrum: np.ndarray
+    phase_signal: np.ndarray
+    window_size: int
+    n_fft: int
+    fs: float
+    freq_min: float
+    freq_max: float
+
+
+def compute_sliding_vibrometry(
+    temporal_signal: np.ndarray,
+    fs: float,
+    freq_min: float,
+    freq_max: float,
+    window_size: int = 64,
+    zero_pad_factor: int = 4,
+    use_parabolic_interpolation: bool = True,
+    frame_indices: np.ndarray | None = None,
+    eps: float = 1e-12,
+) -> SlidingVibrometryResult:
+    """Estimate instantaneous sub-Hz vibration frequency using a sliding Hann-windowed STFT.
+
+    Slides a Hann window of length `window_size` frames along `temporal_signal`, computes
+    the zero-padded FFT magnitude spectrum at each time point, and extracts the dominant
+    in-band peak using 3-point Parabolic Log-Magnitude Sub-bin Interpolation.
+
+    Args:
+        temporal_signal: 1D array of bandpass-filtered, A^2-weighted ROI phase values (T,).
+        fs: True video sampling rate in Hz.
+        freq_min: Lower bound of target frequency band in Hz.
+        freq_max: Upper bound of target frequency band in Hz.
+        window_size: Sliding window length W in frames (clamped to [8, T]).
+        zero_pad_factor: Integer FFT zero-padding multiplier (>= 1) for smooth spectral grid.
+        use_parabolic_interpolation: Apply 3-point log-magnitude parabolic peak refinement.
+        frame_indices: Optional 1D array of integer frame indices to evaluate. Defaults to
+            all frames ``0 .. T - 1``.
+        eps: Small constant to avoid division by zero.
+
+    Returns:
+        SlidingVibrometryResult containing instantaneous frequency, SNR (dB),
+        normalized live spectrum, and phase signal synchronized to `frame_indices`.
+    """
+    sig = np.asarray(temporal_signal, dtype=np.float64)
+    if sig.ndim != 1 or sig.size < 8:
+        raise ValueError(f"temporal_signal must be a 1D array of length >= 8, got shape {sig.shape}.")
+    if fs <= 0.0:
+        raise ValueError(f"Sampling rate fs must be positive, got {fs}.")
+    if not (0.0 <= freq_min < freq_max <= 0.5 * fs):
+        raise ValueError(
+            f"Invalid frequency band [{freq_min}, {freq_max}] for Nyquist {0.5 * fs} Hz."
+        )
+
+    num_frames = int(sig.size)
+    win_len = int(np.clip(int(window_size), 8, num_frames))
+    pad_factor = max(1, int(zero_pad_factor))
+    n_fft = int(2 ** np.ceil(np.log2(max(win_len * pad_factor, 16))))
+
+    if frame_indices is None:
+        eval_indices = np.arange(num_frames, dtype=np.int64)
+    else:
+        eval_indices = np.asarray(frame_indices, dtype=np.int64)
+        if eval_indices.ndim != 1 or eval_indices.size == 0:
+            raise ValueError("frame_indices must be a non-empty 1D integer array.")
+        eval_indices = np.clip(eval_indices, 0, num_frames - 1)
+
+    hann = np.hanning(win_len)
+    freqs_hz = np.fft.rfftfreq(n_fft, d=1.0 / float(fs))
+    in_band = np.flatnonzero((freqs_hz >= float(freq_min)) & (freqs_hz <= float(freq_max)))
+    if in_band.size == 0:
+        raise ValueError(
+            f"No FFT bins fall inside [{freq_min}, {freq_max}] Hz for n_fft={n_fft}, fs={fs}."
+        )
+
+    # Scale main-lobe exclusion width with zero-padding ratio for accurate SNR estimation
+    exclude_bins = max(2, int(round(2.0 * (n_fft / float(win_len)))))
+    half_w = win_len // 2
+    max_start = num_frames - win_len
+
+    m = int(eval_indices.size)
+    f_realtime = np.empty(m, dtype=np.float64)
+    snr_trace = np.empty(m, dtype=np.float64)
+    spec_norm = np.empty((m, freqs_hz.size), dtype=np.float64)
+    phase_out = np.empty(m, dtype=np.float64)
+
+    for i, idx in enumerate(eval_indices):
+        t = int(idx)
+        start = int(np.clip(t - half_w, 0, max_start))
+        seg = sig[start : start + win_len]
+        seg = seg - float(np.mean(seg))
+
+        spec_mag = np.abs(np.fft.rfft(seg * hann, n=n_fft))
+        peak_idx = int(in_band[int(np.argmax(spec_mag[in_band]))])
+
+        if use_parabolic_interpolation:
+            f_hat, _ = parabolic_subbin_peak(freqs_hz, spec_mag, peak_idx)
+        else:
+            f_hat = float(freqs_hz[peak_idx])
+
+        f_realtime[i] = f_hat
+        snr_trace[i] = spectral_peak_snr(
+            freqs_hz,
+            spec_mag,
+            freq_min=float(freq_min),
+            freq_max=float(freq_max),
+            peak_idx=peak_idx,
+            exclude_bins=exclude_bins,
+        )
+        peak_val = float(np.max(spec_mag[in_band]))
+        spec_norm[i] = np.clip(spec_mag / (peak_val + eps), 0.0, 1.0)
+        phase_out[i] = float(sig[t])
+
+    times_s = eval_indices.astype(np.float64) / float(fs)
+    return SlidingVibrometryResult(
+        frame_indices=eval_indices,
+        times_s=times_s,
+        f_realtime_hz=f_realtime,
+        snr_db=snr_trace,
+        freqs_hz=freqs_hz,
+        spectrum=spec_norm,
+        phase_signal=phase_out,
+        window_size=win_len,
+        n_fft=n_fft,
+        fs=float(fs),
+        freq_min=float(freq_min),
+        freq_max=float(freq_max),
+    )

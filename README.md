@@ -7,6 +7,16 @@
 
 ---
 
+## Demo Trực quan: Đo Tần số Dao động Real-Time (`V5` CSP Sub-Hz Vibrometry)
+
+![Real-Time Vibrometry Demo](docs/assets/realtime_vibrometry_demo.gif)
+
+- **Video thực tế:** MIT CSAIL `guitar.mp4` (tốc độ lấy mẫu thực **$f_s = 600.0\text{ Hz}$**, container `29.97 fps`, dải thông `70–125 Hz`), đối chiếu song song khung hình **Original** và bản **Phase-Magnified ($\alpha = 25\times$)** trên cùng vùng đo **ROI**.
+- **Đo tần số thời gian thực:** Cửa sổ trượt STFT `Hann` độ dài $W = 96$ frames (`160 ms`) kèm zero-padding $4\times$ và **nội suy đỉnh Parabol trên phổ log-magnitude** (`compute_sliding_vibrometry`), bám sát dây đàn **E2** trong khoảng **`80.38–81.30 Hz`** (trung vị `81.02 Hz`, toàn cục `80.92 Hz`, SNR tức thời `11.7–18.9 dB`).
+- **Tái tạo ảnh động:** `python scripts/generate_realtime_demo_gif.py`
+
+---
+
 ## Điểm nổi bật & Kết quả chính
 
 - **Tái tạo hoàn hảo Complex Steerable Pyramid ($\alpha = 0$):** Max Abs Error = `1.705e-13`, RMSE = `4.747e-14`, PSNR = `314.6 dB` (vector hóa toàn bộ trục thời gian `T` trên CPU).
@@ -67,11 +77,12 @@ phase-video-vibrometry/
 ├── docs/
 │   ├── plan.md                              # Kế hoạch kỹ thuật 5 giai đoạn
 │   ├── evaluation.md                        # Báo cáo định lượng chi tiết & Ablation V1-V5
-│   ├── assets/                              # 4 ảnh kiểm chứng trực quan PNG tất định
+│   ├── assets/                              # 4 ảnh kiểm chứng PNG + demo GIF real-time tất định
 │   └── benchmarks/                          # Kết quả định lượng JSON & CSV (eval_summary.json, *.csv)
 ├── scripts/
 │   ├── download_real_videos.py              # Tải & xác thực SHA-256 cho 4 video MIT CSAIL vào data/real_videos/
-│   └── generate_verification_assets.py      # Sinh tất định 4 ảnh kiểm chứng vào docs/assets/
+│   ├── generate_verification_assets.py      # Sinh tất định 4 ảnh kiểm chứng PNG vào docs/assets/
+│   └── generate_realtime_demo_gif.py        # Sinh ảnh động GIF kiểm thử real-time vào docs/assets/
 ├── src/phase_video_vibrometry/
 │   ├── __init__.py                          # Public API & __version__
 │   ├── cli.py                               # CLI: generate-synthetic, analyze (--fs, --method), evaluate
@@ -79,7 +90,7 @@ phase-video-vibrometry/
 │   ├── metrics.py                           # MAE, Rel Error, Spectral Peak SNR (dB), PSNR, SSIM, Runtime
 │   ├── baseline.py                          # Baseline V1 (Linear Intensity EVM) & V2 (Sparse LK Optical Flow)
 │   ├── pyramid_csp.py                       # 2D Complex Steerable Pyramid vector hóa (Perfect Reconstruction < 1e-10)
-│   ├── vibrometry.py                        # Đo tần số sub-Hz (V3/V4/V5: unwrap, sosfiltfilt, A^2 smoothing, Parabolic)
+│   ├── vibrometry.py                        # Đo tần số sub-Hz (V3/V4/V5 & sliding-window STFT + Parabolic)
 │   ├── magnify.py                           # Khuếch đại chuyển động pha trên kênh Y (YCrCb) + Phase Clamping
 │   ├── dataset.py                           # Quản lý & kiểm chứng SHA-256 tập video thực tế MIT CSAIL
 │   └── eval.py                              # Pipeline đánh giá định lượng & xuất CSV/JSON
@@ -87,7 +98,8 @@ phase-video-vibrometry/
     ├── test_smoke.py                        # Smoke CLI & Zero-AI AST guard (quét src/, scripts/, pyproject.toml)
     ├── test_phase2_baseline.py              # Kiểm thử bộ sinh tổng hợp, metrics, V1/V2 & CLI --fs override
     ├── test_phase3_core.py                  # Kiểm thử CSP PR < 1e-10, V5 sub-Hz < 0.05 Hz & PSNR vượt V1
-    └── test_phase4_eval.py                  # Kiểm thử pipeline evaluate và tính nhất quán JSON/CSV
+    ├── test_phase4_eval.py                  # Kiểm thử pipeline evaluate và tính nhất quán JSON/CSV
+    └── test_realtime_gif.py                 # Kiểm thử sliding-window sub-Hz (< 0.08 Hz) & xác thực demo GIF
 ```
 
 ---

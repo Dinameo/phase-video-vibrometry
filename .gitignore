@@ -24,3 +24,4 @@ build/
 # Keep verification assets for documentation (Phase 5)
 !docs/assets/
 !docs/assets/*.png
+!docs/assets/*.gif
