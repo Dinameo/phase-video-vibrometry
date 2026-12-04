@@ -9,7 +9,7 @@
 ![Pytest 34 passed](https://img.shields.io/badge/Pytest-34_passed-16A34A?style=flat-square&logo=pytest&logoColor=white)
 ![Datasets MIT CSAIL Research](https://img.shields.io/badge/Datasets-MIT_CSAIL_Research-4B5563?style=flat-square)
 
-[Tổng quan](#tong-quan) · [Demo Trực quan](#demo-truc-quan) · [Kiến trúc & Toán học](#kien-truc-va-toan-hoc) · [Cài đặt & Quickstart](#cai-dat-va-quickstart) · [CLI & Giao diện Web UI](#cli-va-web-ui) · [Thực nghiệm & Ablation](#thuc-nghiem-va-ablation) · [Cấu trúc Thư mục](#cau-truc-thu-muc) · [Dữ liệu & Trích dẫn](#du-lieu-va-trich-dan)
+[Demo Trực quan](#demo-truc-quan) · [Tổng quan](#tong-quan) · [Kiến trúc & Toán học](#kien-truc-va-toan-hoc) · [Cài đặt & Quickstart](#cai-dat-va-quickstart) · [CLI & Giao diện Web UI](#cli-va-web-ui) · [Thực nghiệm & Ablation](#thuc-nghiem-va-ablation) · [Cấu trúc Thư mục](#cau-truc-thu-muc) · [Dữ liệu & Trích dẫn](#du-lieu-va-trich-dan)
 
 </div>
 
@@ -20,11 +20,11 @@
 
 ### 1. Đo Tần số Dao động Thời gian Thực (`V5` CSP Sub-Hz Vibrometry trên `guitar.mp4` @ `600 Hz`)
 ![Demo đo tần số rung thời gian thực và khuếch đại chuyển động pha trên video dây đàn guitar](docs/assets/realtime_vibrometry_demo.gif)
-*Video thực tế MIT CSAIL `guitar.mp4` (tốc độ lấy mẫu thực **$f_s = 600.0\text{ Hz}$**, container `29.97 fps`, dải thông `70–125 Hz`): đối chiếu song song khung hình **Original** và bản **Phase-Magnified ($\alpha = 25\times$)** trên cùng vùng đo **ROI**. Cửa sổ trượt STFT `Hann` ($W = 96$ frames, zero-padding $4\times$) kết hợp **nội suy đỉnh Parabol trên phổ log-magnitude** bám sát dao động dây đàn **E2** trong khoảng **`80.38–81.30 Hz`** (trung vị `81.02 Hz`, toàn cục `80.92 Hz`, SNR tức thời `11.7–18.9 dB`). Tái tạo trực tiếp qua `python scripts/generate_realtime_demo_gif.py`.*
+> Video thực tế MIT CSAIL `guitar.mp4` (tốc độ lấy mẫu thực $f_s = 600.0\text{ Hz}$, container `29.97 fps`, dải thông `70–125 Hz`): đối chiếu song song khung hình **Original** và bản **Phase-Magnified** ($\alpha = 25\times$) trên cùng vùng đo **ROI**. Cửa sổ trượt STFT `Hann` ($W = 96$ frames, zero-padding $4\times$) kết hợp **nội suy đỉnh Parabol trên phổ log-magnitude** bám sát dao động dây đàn **E2** trong khoảng **`80.38–81.30 Hz`** (trung vị `81.02 Hz`, toàn cục `80.92 Hz`, SNR tức thời `11.7–18.9 dB`). Tái tạo trực tiếp qua `python scripts/generate_realtime_demo_gif.py`.
 
 ### 2. Giao diện Web UI Trực quan (`phase-video-vibrometry ui`)
 ![Ảnh chụp giao diện Web UI đo tần số rung thời gian thực và phân tích video](docs/assets/web_ui_preview.png)
-*Ứng dụng Web UI local chạy bằng thuần `http.server.ThreadingHTTPServer` của Python chuẩn (không cần FastAPI/Flask, giữ vững **0% AI/ML/DL**) gồm 4 khối chức năng trọng tâm: **Bật/Tắt Camera** đo live từ webcam, **Upload Video** (`.mp4`, `.avi`, `.mov`, `.mkv`) tùy chỉnh `Fs (Hz)` & dải tần `min–max (Hz)`, **Màn hình chọn vùng ROI** chuyển đổi tức thì giữa Video Gốc / Khuếch đại Pha (`V5 CSP`), và **Biểu đồ đồng bộ khung hình** (Tần số tức thời `Hz`, SNR `dB`, Phổ STFT Parabol và Sóng pha $\Delta\phi(t)$).*
+> Ứng dụng Web UI local chạy bằng thuần `http.server.ThreadingHTTPServer` của Python chuẩn (không cần FastAPI/Flask, giữ vững **0% AI/ML/DL**) gồm 4 khối chức năng trọng tâm: **Bật/Tắt Camera** đo live từ webcam, **Upload Video** (`.mp4`, `.avi`, `.mov`, `.mkv`) tùy chỉnh `Fs (Hz)` & dải tần `min–max (Hz)`, **Màn hình chọn vùng ROI** chuyển đổi tức thì giữa Video Gốc / Khuếch đại Pha (`V5 CSP`), và **Biểu đồ đồng bộ khung hình** (Tần số tức thời `Hz`, SNR `dB`, Phổ STFT Parabol và Sóng pha $\Delta\phi(t)$).
 
 ---
 
@@ -35,7 +35,7 @@ Các dao động cơ học công nghiệp, nhịp mạch hay cộng hưởng dâ
 
 `phase-video-vibrometry` giải quyết đồng thời hai bài toán **đo tần số rung không tiếp xúc độ chính xác Sub-Hz** và **khuếch đại chuyển động vi mô bền vững với nhiễu** hoàn toàn bằng toán học cổ điển:
 
-- **Tất định, không cần huấn luyện, chạy 100% CPU:** Toàn bộ Complex Steerable Pyramid được vector hóa theo trục thời gian `T` bằng NumPy/SciPy, đạt **Perfect Reconstruction ($\alpha = 0$)** với `Max Abs Error = 1.705e-13`, `RMSE = 4.747e-14`, `PSNR = 314.6 dB`.
+- **Tất định, không cần huấn luyện, chạy 100% CPU:** Toàn bộ Complex Steerable Pyramid được vector hóa theo trục thời gian `T` bằng NumPy/SciPy, đạt **Perfect Reconstruction** ($\alpha = 0$) với `Max Abs Error = 1.705e-13`, `RMSE = 4.747e-14`, `PSNR = 314.6 dB`.
 - **Vượt giới hạn phân giải bin FFT rời rạc:** Nội suy Parabol trên phổ log-magnitude (`V5`) hạ sai số đo tần số trung bình từ `0.2950 Hz` xuống **`0.0084 Hz`** (chính xác hơn **35 lần**, vượt xa độ phân giải bin $\Delta f = 0.78125\text{ Hz}$).
 - **Chống khuếch đại nhiễu cảm biến:** Thao tác trên pha cục bộ thay vì cường độ sáng kèm làm mượt trọng số biên độ ($W = A^2$) và `Phase Clamping` giúp `V5` đạt **`38.02 dB` PSNR** (`0.9644` SSIM), vượt `+9.82 dB` so với Linear EVM (`28.20 dB`).
 - **Hỗ trợ chuẩn video tốc độ cao (High-Speed Slow-Motion):** Tham số `--fs <Hz>` ghi đè container FPS để khôi phục đúng tần số vật lý (ví dụ `guitar.mp4` lưu ở `29.97 fps` nhưng tốc độ quay thực là `600.0 Hz`).
@@ -71,10 +71,16 @@ flowchart TD
 2. **Lọc băng thông không trễ pha & Làm mượt trọng số biên độ (`vibrometry.py`, `magnify.py`):**
    - Lọc băng thông `[freq_min, freq_max]` bằng bộ lọc số `Butterworth` dạng `SOS` hai chiều (`scipy.signal.sosfiltfilt`) giữ độ trễ pha bằng `0`.
    - Khử nhiễu pha tại các vùng ít họa tiết bằng làm mượt Gaussian trọng số bình phương biên độ:
-     $$\tilde{\Delta\phi} = \frac{G_\sigma * (A^2 \cdot \Delta\phi_f)}{G_\sigma * A^2 + \varepsilon}$$
+
+     $$
+     \tilde{\Delta\phi} = \frac{G_\sigma \ast (A^2 \cdot \Delta\phi_f)}{G_\sigma \ast A^2 + \varepsilon}
+     $$
 3. **Ước lượng tần số Sub-Hz bằng Nội suy Parabol trên phổ Log-Magnitude (`V5`):**
    - Quanh bin cực đại $k^*$ của phổ biên độ log $L(k) = \ln(|X[k]| + \varepsilon)$, độ lệch dưới 1 bin được tính giải tích:
-     $$\delta_k = \frac{1}{2}\,\frac{L(k^*-1) - L(k^*+1)}{L(k^*-1) - 2L(k^*) + L(k^*+1)}, \qquad \hat{f}_{V5} = (k^* + \delta_k)\,\Delta f$$
+
+     $$
+     \delta_k = \frac{1}{2}\,\frac{L(k^*-1) - L(k^*+1)}{L(k^*-1) - 2L(k^*) + L(k^*+1)}, \qquad \hat{f}_{V5} = (k^* + \delta_k)\,\Delta f
+     $$
 4. **Khuếch đại pha có giới hạn (`Phase Clamping`):**
    - Nhân pha đã lọc với hệ số $\alpha$ và kẹp biên độ $|\alpha\,\tilde{\Delta\phi}| \le \phi_{\max}$ (mặc định $\pi\text{ rad}$) để ngăn hiện tượng gãy pha (*phase wrap artifacts*) trước khi tái tạo ngược CSP.
 
