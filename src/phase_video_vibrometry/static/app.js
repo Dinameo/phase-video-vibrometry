@@ -143,13 +143,13 @@
       return cache.get(idx);
     }
     const img = new Image();
-    img.src = `/api/video/frame/${sid}/${effectiveKind}/${idx}`;
+    cache.set(idx, img);
     img.onload = () => {
       if (state.mode === "video" && state.currentFrame === idx) {
         renderVideoViewport();
       }
     };
-    cache.set(idx, img);
+    img.src = `/api/video/frame/${sid}/${effectiveKind}/${idx}`;
     return img;
   }
 
@@ -164,9 +164,15 @@
 
   function applyVideoAnalysis(data, options = {}) {
     stopCamera();
+    clearDragState();
     state.mode = "video";
     state.videoData = data;
-    state.roiFrac = data.roi_frac ? [...data.roi_frac] : [0.2, 0.25, 0.6, 0.5];
+    state.roiFrac =
+      Array.isArray(data.roi_frac) && data.roi_frac.length === 4
+        ? [...data.roi_frac]
+        : options.fallbackRoiFrac
+          ? [...options.fallbackRoiFrac]
+          : [0.2, 0.25, 0.6, 0.5];
     state.frameCache.original.clear();
     state.frameCache.magnified.clear();
 
@@ -266,13 +272,14 @@
     if (state.mode !== "video" || !state.videoData) return;
     setLoading(true, "Đang tính lại V5 CSP trên vùng ROI & thông số mới…");
     try {
+      const requestedRoi = [...state.roiFrac];
       const body = {
         session_id: state.videoData.session_id,
         fs_hz: parseFloat(inputFs.value) || state.videoData.fs_hz,
         freq_min: parseFloat(inputFreqMin.value) || 0.5,
         freq_max: parseFloat(inputFreqMax.value) || 10.0,
         alpha: parseFloat(inputAlpha.value) || 0.0,
-        roi_frac: state.roiFrac,
+        roi_frac: requestedRoi,
       };
       const resp = await fetch("/api/video/analyze", {
         method: "POST",
@@ -285,6 +292,7 @@
         initialFrame: Math.min(state.currentFrame, data.num_frames - 1),
         initialView: state.viewKind,
         autoPlay: state.isPlaying,
+        fallbackRoiFrac: requestedRoi,
       });
     } catch (err) {
       setStatus(`Lỗi: ${err.message}`, "error");
@@ -367,6 +375,7 @@
   }
 
   function stopCamera() {
+    clearDragState();
     if (state.cameraPushTimer !== null) {
       clearInterval(state.cameraPushTimer);
       state.cameraPushTimer = null;
@@ -403,10 +412,10 @@
       const vw = cameraVideo.videoWidth;
       const vh = cameraVideo.videoHeight;
       const [fx, fy, fw, fh] = state.roiFrac;
-      const sx = Math.floor(fx * vw);
-      const sy = Math.floor(fy * vh);
-      const sw = Math.max(16, Math.floor(fw * vw));
-      const sh = Math.max(16, Math.floor(fh * vh));
+      const sx = Math.min(Math.max(0, Math.round(fx * vw)), Math.max(0, vw - 1));
+      const sy = Math.min(Math.max(0, Math.round(fy * vh)), Math.max(0, vh - 1));
+      const sw = Math.min(Math.max(16, Math.round(fw * vw)), Math.max(1, vw - sx));
+      const sh = Math.min(Math.max(16, Math.round(fh * vh)), Math.max(1, vh - sy));
 
       const targetW = 64;
       const targetH = Math.max(24, Math.min(64, Math.round((sh / sw) * 64) & ~1));
@@ -421,6 +430,7 @@
         body: JSON.stringify({
           timestamp_s: performance.now() / 1000.0,
           image_b64: dataUrl,
+          roi_frac: [...state.roiFrac],
           freq_min: parseFloat(inputFreqMin.value) || 0.5,
           freq_max: parseFloat(inputFreqMax.value) || 10.0,
           window_frames: 64,
@@ -449,10 +459,10 @@
       const data = await resp.json();
       if (data.frame_b64) {
         const img = new Image();
-        img.src = `data:image/jpeg;base64,${data.frame_b64}`;
         img.onload = () => {
           state.cameraBackendImg = img;
         };
+        img.src = `data:image/jpeg;base64,${data.frame_b64}`;
       }
       handleCameraAnalysis(data);
     } catch (_) {
@@ -893,38 +903,110 @@
   }
 
   // ---- Interactive ROI Dragging on Video Canvas ----
+  const MIN_ROI_DRAG_DELTA = 0.03 - 1e-9;
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
   function pointerToVideoNorm(evt) {
+    if (!evt || !Number.isFinite(evt.clientX) || !Number.isFinite(evt.clientY)) {
+      return null;
+    }
     const rect = videoCanvas.getBoundingClientRect();
     const px = evt.clientX - rect.left;
     const py = evt.clientY - rect.top;
     const r = state.renderRect;
     if (!r.w || !r.h) return null;
-    const nx = Math.max(0, Math.min(1, (px - r.x) / r.w));
-    const ny = Math.max(0, Math.min(1, (py - r.y) / r.h));
+    const nx = clamp01((px - r.x) / r.w);
+    const ny = clamp01((py - r.y) / r.h);
     return [nx, ny];
+  }
+
+  function computeDragRoi(startNorm, currentNorm) {
+    const x1 = clamp01(startNorm[0]);
+    const y1 = clamp01(startNorm[1]);
+    const x2 = clamp01(currentNorm[0]);
+    const y2 = clamp01(currentNorm[1]);
+    const rawW = Math.max(0.05, Math.abs(x2 - x1));
+    const rawH = Math.max(0.05, Math.abs(y2 - y1));
+    const x = Math.max(0, Math.min(Math.min(x1, x2), 1 - rawW));
+    const y = Math.max(0, Math.min(Math.min(y1, y2), 1 - rawH));
+    const w = Math.max(0.05, Math.min(rawW, 1 - x));
+    const h = Math.max(0.05, Math.min(rawH, 1 - y));
+    return [x, y, w, h];
   }
 
   function getActiveDrawRoi() {
     if (state.draggingRoi && state.dragStartNorm && state.dragCurrentNorm) {
-      const [x1, y1] = state.dragStartNorm;
-      const [x2, y2] = state.dragCurrentNorm;
-      const x = Math.min(x1, x2);
-      const y = Math.min(y1, y2);
-      const w = Math.max(0.05, Math.abs(x2 - x1));
-      const h = Math.max(0.05, Math.abs(y2 - y1));
-      return [x, y, Math.min(w, 1 - x), Math.min(h, 1 - y)];
+      return computeDragRoi(state.dragStartNorm, state.dragCurrentNorm);
     }
     return state.roiFrac;
   }
 
+  function releaseViewportPointerCapture(pointerId) {
+    if (pointerId === undefined || pointerId === null) return;
+    try {
+      if (
+        typeof viewportWrap.hasPointerCapture === "function" &&
+        !viewportWrap.hasPointerCapture(pointerId)
+      ) {
+        return;
+      }
+      if (typeof viewportWrap.releasePointerCapture === "function") {
+        viewportWrap.releasePointerCapture(pointerId);
+      }
+    } catch (_) {
+      // Ignore if pointer capture is already released or unsupported.
+    }
+  }
+
+  function clearDragState(pointerId) {
+    state.draggingRoi = false;
+    state.dragStartNorm = null;
+    state.dragCurrentNorm = null;
+    releaseViewportPointerCapture(pointerId);
+  }
+
+  function cancelRoiDrag(evt) {
+    if (!state.draggingRoi) return;
+    clearDragState(evt ? evt.pointerId : undefined);
+    renderVideoViewport();
+  }
+
+  async function applyCameraRoiChange() {
+    state.cameraFreqHistory = [];
+    state.cameraLiveData = null;
+    renderCharts();
+    setStatus("Đã cập nhật vùng ROI · Đang đo lại trên Camera…", "live");
+    try {
+      await fetch("/api/camera/reset", { method: "POST" });
+    } catch (_) {
+      // Ignore transient reset error.
+    }
+    if (state.mode !== "camera") return;
+    if (state.cameraBackendMode) {
+      await pollBackendCamera();
+    } else {
+      await pushBrowserCameraRoi();
+    }
+  }
+
   viewportWrap.addEventListener("pointerdown", (evt) => {
     if (state.mode === "idle") return;
+    if (evt.button !== undefined && evt.button !== 0) return;
     const norm = pointerToVideoNorm(evt);
     if (!norm) return;
     state.draggingRoi = true;
     state.dragStartNorm = norm;
     state.dragCurrentNorm = norm;
-    viewportWrap.setPointerCapture(evt.pointerId);
+    if (evt.pointerId !== undefined && typeof viewportWrap.setPointerCapture === "function") {
+      try {
+        viewportWrap.setPointerCapture(evt.pointerId);
+      } catch (_) {
+        // Ignore synthetic events without active browser pointer state.
+      }
+    }
   });
 
   viewportWrap.addEventListener("pointermove", (evt) => {
@@ -937,27 +1019,39 @@
 
   viewportWrap.addEventListener("pointerup", (evt) => {
     if (!state.draggingRoi) return;
-    state.draggingRoi = false;
-    viewportWrap.releasePointerCapture(evt.pointerId);
-    const [x1, y1] = state.dragStartNorm || [0, 0];
-    const [x2, y2] = state.dragCurrentNorm || [0, 0];
-    if (Math.abs(x2 - x1) < 0.03 || Math.abs(y2 - y1) < 0.03) {
+    const endNorm = pointerToVideoNorm(evt);
+    if (endNorm) {
+      state.dragCurrentNorm = endNorm;
+    }
+
+    const startNorm = state.dragStartNorm;
+    const currentNorm = state.dragCurrentNorm;
+    const dx = startNorm && currentNorm ? Math.abs(currentNorm[0] - startNorm[0]) : 0;
+    const dy = startNorm && currentNorm ? Math.abs(currentNorm[1] - startNorm[1]) : 0;
+    const isValidDrag = Boolean(
+      startNorm && currentNorm && dx >= MIN_ROI_DRAG_DELTA && dy >= MIN_ROI_DRAG_DELTA
+    );
+    const nextRoi = isValidDrag ? computeDragRoi(startNorm, currentNorm) : null;
+
+    clearDragState(evt.pointerId);
+
+    if (!isValidDrag || !nextRoi) {
       renderVideoViewport();
       return;
     }
-    state.roiFrac = getActiveDrawRoi();
-    state.dragStartNorm = null;
-    state.dragCurrentNorm = null;
+
+    state.roiFrac = nextRoi;
     renderVideoViewport();
 
     if (state.mode === "camera") {
-      state.cameraFreqHistory = [];
-      fetch("/api/camera/reset", { method: "POST" }).catch(() => {});
-      setStatus("Đã cập nhật vùng ROI · Đang đo lại trên Camera…", "live");
+      applyCameraRoiChange();
     } else if (state.mode === "video") {
       reanalyzeCurrentVideo();
     }
   });
+
+  viewportWrap.addEventListener("pointercancel", cancelRoiDrag);
+  viewportWrap.addEventListener("lostpointercapture", cancelRoiDrag);
 
   // Click on waveform to seek video frame directly
   waveformCanvas.addEventListener("click", (evt) => {
@@ -1057,6 +1151,21 @@
       initialFrame: Number.isFinite(initFrame) ? initFrame : 0,
       initialView: initView,
       autoPlay,
+    });
+  }
+  if (typeof window.__PHASE_VIBRO_TEST_HOOK__ === "function") {
+    window.__PHASE_VIBRO_TEST_HOOK__({
+      state,
+      computeDragRoi,
+      getActiveDrawRoi,
+      pointerToVideoNorm,
+      applyVideoAnalysis,
+      reanalyzeCurrentVideo,
+      startCamera,
+      stopCamera,
+      pushBrowserCameraRoi,
+      pollBackendCamera,
+      renderVideoViewport,
     });
   }
 })();
