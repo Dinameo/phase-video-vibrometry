@@ -17,6 +17,27 @@
 
 ---
 
+## Giao diện Trực quan Web UI (`phase-video-vibrometry ui`)
+
+![Web UI Preview](docs/assets/web_ui_preview.png)
+
+Ứng dụng Web UI chạy trực tiếp trên trình duyệt local (dùng thuần `http.server.ThreadingHTTPServer` của Python chuẩn — không cần cài thêm FastAPI/Flask, giữ vững **0% AI/ML/DL**), tối giản gọn nhẹ với 4 thành phần trọng tâm:
+
+- **📷 Bật / Tắt Camera:** Đo tần số dao động thời gian thực từ webcam trình duyệt (`getUserMedia` + `RingBuffer` trên server, hỗ trợ fallback OpenCV / mô phỏng).
+- **📁 Upload Video & Thử video mẫu:** Giải mã trực tiếp mọi định dạng (`.mp4`, `.avi`, `.mov`, `.mkv`) bằng OpenCV ở backend, hỗ trợ chỉnh **`Fs (Hz)`** (ví dụ `600 Hz` cho `guitar.mp4`), dải tần `min–max (Hz)` và hệ số khuếch đại pha `α`.
+- **Màn hình Xem Video & Chọn ROI:** Kéo chuột trực tiếp trên khung hình để chọn vùng đo **`ROI`** và chuyển đổi tức thì giữa **Video Gốc** và **Khuếch đại Pha (`V5 CSP`)**.
+- **Biểu đồ Tần số Đồng bộ:** Hiển thị **Tần số tức thời (`Hz`)**, **SNR tức thời (`dB`)**, **Phổ STFT trực tiếp** (nội suy Parabol) và **Sóng pha $\Delta\phi(t)$** có con trỏ thời gian khớp chính xác từng khung hình khi phát, tạm dừng hoặc kéo thanh tua.
+
+```bash
+# Khởi chạy Web UI và tự mở trình duyệt tại http://127.0.0.1:8000
+phase-video-vibrometry ui
+
+# Tùy chỉnh host/port hoặc tắt tự mở trình duyệt
+phase-video-vibrometry ui --host 127.0.0.1 --port 8000 --no-browser
+```
+
+---
+
 ## Điểm nổi bật & Kết quả chính
 
 - **Tái tạo hoàn hảo Complex Steerable Pyramid ($\alpha = 0$):** Max Abs Error = `1.705e-13`, RMSE = `4.747e-14`, PSNR = `314.6 dB` (vector hóa toàn bộ trục thời gian `T` trên CPU).
@@ -77,7 +98,7 @@ phase-video-vibrometry/
 ├── docs/
 │   ├── plan.md                              # Kế hoạch kỹ thuật 5 giai đoạn
 │   ├── evaluation.md                        # Báo cáo định lượng chi tiết & Ablation V1-V5
-│   ├── assets/                              # 4 ảnh kiểm chứng PNG + demo GIF real-time tất định
+│   ├── assets/                              # 4 ảnh kiểm chứng PNG + demo GIF real-time + Web UI preview PNG
 │   └── benchmarks/                          # Kết quả định lượng JSON & CSV (eval_summary.json, *.csv)
 ├── scripts/
 │   ├── download_real_videos.py              # Tải & xác thực SHA-256 cho 4 video MIT CSAIL vào data/real_videos/
@@ -85,7 +106,9 @@ phase-video-vibrometry/
 │   └── generate_realtime_demo_gif.py        # Sinh ảnh động GIF kiểm thử real-time vào docs/assets/
 ├── src/phase_video_vibrometry/
 │   ├── __init__.py                          # Public API & __version__
-│   ├── cli.py                               # CLI: generate-synthetic, analyze (--fs, --method), evaluate
+│   ├── cli.py                               # CLI: generate-synthetic, analyze (--fs, --method), evaluate, ui
+│   ├── web_ui.py                            # Local Web UI HTTP server (stdlib) + API Video/Camera thời gian thực
+│   ├── static/                              # Giao diện Web UI tối giản (index.html, styles.css, app.js)
 │   ├── synthetic.py                         # Bộ sinh dao động sub-pixel giải tích Fourier & GT magnified video
 │   ├── metrics.py                           # MAE, Rel Error, Spectral Peak SNR (dB), PSNR, SSIM, Runtime
 │   ├── baseline.py                          # Baseline V1 (Linear Intensity EVM) & V2 (Sparse LK Optical Flow)
@@ -99,7 +122,8 @@ phase-video-vibrometry/
     ├── test_phase2_baseline.py              # Kiểm thử bộ sinh tổng hợp, metrics, V1/V2 & CLI --fs override
     ├── test_phase3_core.py                  # Kiểm thử CSP PR < 1e-10, V5 sub-Hz < 0.05 Hz & PSNR vượt V1
     ├── test_phase4_eval.py                  # Kiểm thử pipeline evaluate và tính nhất quán JSON/CSV
-    └── test_realtime_gif.py                 # Kiểm thử sliding-window sub-Hz (< 0.08 Hz) & xác thực demo GIF
+    ├── test_realtime_gif.py                 # Kiểm thử sliding-window sub-Hz (< 0.08 Hz) & xác thực demo GIF
+    └── test_web_ui.py                       # Kiểm thử tích hợp Web UI server (Upload .avi, Camera ROI, CLI ui)
 ```
 
 ---

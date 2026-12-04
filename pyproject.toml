@@ -26,6 +26,9 @@ phase-video-vibrometry = "phase_video_vibrometry.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+phase_video_vibrometry = ["static/*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

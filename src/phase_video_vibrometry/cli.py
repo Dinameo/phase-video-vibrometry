@@ -17,6 +17,7 @@ from phase_video_vibrometry.synthetic import (
     save_sequence_npz,
     save_video,
 )
+from phase_video_vibrometry.web_ui import run_web_ui
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -199,6 +200,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Automatically download real MIT CSAIL videos if not present locally.",
     )
 
+    ui_parser = subparsers.add_parser(
+        "ui",
+        help="Launch the local minimalist Web UI (live camera, video upload, synced vibrometry charts).",
+    )
+    ui_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host address to bind the local HTTP server (default: 127.0.0.1).",
+    )
+    ui_parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port number to bind the local HTTP server (default: 8000).",
+    )
+    ui_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not automatically open the Web UI in the default browser.",
+    )
+
     return parser
 
 
@@ -342,6 +364,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_analyze(args)
     if args.command == "evaluate":
         return _cmd_evaluate(args)
+    if args.command == "ui":
+        return run_web_ui(
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_browser,
+        )
 
     parser.print_help()
     return 0
