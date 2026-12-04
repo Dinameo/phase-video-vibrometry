@@ -1,0 +1,26 @@
+# Data & generated outputs
+data/
+outputs/
+
+# Virtual environments
+.venv/
+venv/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Heavy media & binary array artifacts
+*.mp4
+*.avi
+*.mov
+*.npz
+
+# Keep verification assets for documentation (Phase 5)
+!docs/assets/
+!docs/assets/*.png

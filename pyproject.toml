@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phase-video-vibrometry"
+version = "0.1.0"
+description = "Pure Classical Phase-Based Video Vibrometry & Motion Magnification using Complex Steerable Pyramids, Butterworth/IIR phase filtering, and 1D FFT/Welch PSD — 0% AI/ML/DL."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "opencv-python-headless>=4.9",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+phase-video-vibrometry = "phase_video_vibrometry.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
