@@ -20,11 +20,11 @@
 
 ### 1. Đo Tần số Dao động Thời gian Thực (`V5` CSP Sub-Hz Vibrometry trên `guitar.mp4` @ `600 Hz`)
 ![Demo đo tần số rung thời gian thực và khuếch đại chuyển động pha trên video dây đàn guitar](docs/assets/realtime_vibrometry_demo.gif)
-> Video thực tế MIT CSAIL `guitar.mp4` (tốc độ lấy mẫu thực $f_s = 600.0\text{ Hz}$, container `29.97 fps`, dải thông `70–125 Hz`): đối chiếu song song khung hình **Original** và bản **Phase-Magnified** ($\alpha = 25\times$) trên cùng vùng đo **ROI**. Cửa sổ trượt STFT `Hann` ($W = 96$ frames, zero-padding $4\times$) kết hợp **nội suy đỉnh Parabol trên phổ log-magnitude** bám sát dao động dây đàn **E2** trong khoảng **`80.38–81.30 Hz`** (trung vị `81.02 Hz`, toàn cục `80.92 Hz`, SNR tức thời `11.7–18.9 dB`). Tái tạo trực tiếp qua `python scripts/generate_realtime_demo_gif.py`.
+> Video thực tế MIT CSAIL `guitar.mp4` (tốc độ lấy mẫu thực $f_s = 600.0\text{ Hz}$, container `29.97 fps`, dải thông `70–125 Hz`): đối chiếu song song khung hình **Original** và bản **Phase-Magnified** ($\alpha = 25$) trên cùng vùng đo **ROI**. Cửa sổ trượt STFT `Hann` ($N_w = 96$ frames, zero-padding $4\times$) kết hợp **nội suy đỉnh Parabol trên phổ log-magnitude** bám sát dao động dây đàn **E2** trong khoảng **`80.38–81.30 Hz`** (trung vị `81.02 Hz`, toàn cục `80.92 Hz`, SNR tức thời `11.7–18.9 dB`). Tái tạo trực tiếp qua `python scripts/generate_realtime_demo_gif.py`.
 
 ### 2. Giao diện Web UI Trực quan (`phase-video-vibrometry ui`)
 ![Ảnh chụp giao diện Web UI đo tần số rung thời gian thực và phân tích video](docs/assets/web_ui_preview.png)
-> Ứng dụng Web UI local chạy bằng thuần `http.server.ThreadingHTTPServer` của Python chuẩn (không cần FastAPI/Flask, giữ vững **0% AI/ML/DL**) gồm 4 khối chức năng trọng tâm: **Bật/Tắt Camera** đo live từ webcam, **Upload Video** (`.mp4`, `.avi`, `.mov`, `.mkv`) tùy chỉnh `Fs (Hz)` & dải tần `min–max (Hz)`, **Màn hình chọn vùng ROI** chuyển đổi tức thì giữa Video Gốc / Khuếch đại Pha (`V5 CSP`), và **Biểu đồ đồng bộ khung hình** (Tần số tức thời `Hz`, SNR `dB`, Phổ STFT Parabol và Sóng pha $\Delta\phi(t)$).
+> Ứng dụng Web UI local chạy bằng thuần `http.server.ThreadingHTTPServer` của Python chuẩn (không cần FastAPI/Flask, giữ vững **0% AI/ML/DL**) gồm 4 khối chức năng trọng tâm: **Bật/Tắt Camera** đo live từ webcam, **Upload Video** (`.mp4`, `.avi`, `.mov`, `.mkv`) tùy chỉnh `Fs (Hz)` & dải tần `min–max (Hz)`, **Màn hình chọn vùng ROI** chuyển đổi tức thì giữa Video Gốc / Khuếch đại Pha (`V5 CSP`), và **Biểu đồ đồng bộ khung hình** (Tần số tức thời `Hz`, SNR `dB`, Phổ STFT Parabol và Sóng pha $\Delta\phi{(t)}$).
 
 ---
 
@@ -66,23 +66,25 @@ flowchart TD
 ### Tóm tắt Cơ sở Toán học
 
 1. **Phân rã Complex Steerable Pyramid miền tần số 2D (`pyramid_csp.py`):**
-   - Mỗi khung độ chói $Y(x,y,t)$ được biến đổi `2D FFT` và nhân với ngân hàng bộ lọc hướng giải tích nửa mặt phẳng (*raised-cosine radial & angular filters*), phân tách thành biểu diễn phức $S_{k,\theta}(x,y,t) = A_{k,\theta}(x,y,t)\,e^{i\phi_{k,\theta}(x,y,t)}$.
-   - Theo định lý dịch pha Fourier, một chuyển động vi mô $\delta(t)$ tạo ra biến thiên pha tuyến tính $\Delta\phi_{k,\theta}(x,y,t) \propto \omega_k \cdot \delta(t)$, trong khi nhiễu cộng cảm biến ảnh hưởng yếu hơn nhiều lên pha ở vùng có biên độ lớn.
+   - Mỗi khung độ chói $Y(x,y,t)$ được biến đổi `2D FFT` và nhân với ngân hàng bộ lọc hướng giải tích nửa mặt phẳng (*raised-cosine radial & angular filters*), phân tách thành biểu diễn phức $S _ {k,\theta}(x,y,t) = A _ {k,\theta}(x,y,t)\thinspace e^{i\phi _ {k,\theta}(x,y,t)}$.
+   - Theo định lý dịch pha Fourier, một chuyển động vi mô $\delta(t)$ tạo ra biến thiên pha tuyến tính $\Delta\phi _ {k,\theta}(x,y,t) \propto \omega_k \cdot \delta(t)$, trong khi nhiễu cộng cảm biến ảnh hưởng yếu hơn nhiều lên pha ở vùng có biên độ lớn.
 2. **Lọc băng thông không trễ pha & Làm mượt trọng số biên độ (`vibrometry.py`, `magnify.py`):**
    - Lọc băng thông `[freq_min, freq_max]` bằng bộ lọc số `Butterworth` dạng `SOS` hai chiều (`scipy.signal.sosfiltfilt`) giữ độ trễ pha bằng `0`.
-   - Khử nhiễu pha tại các vùng ít họa tiết bằng làm mượt Gaussian trọng số bình phương biên độ:
+   - Khử nhiễu pha tại các vùng ít họa tiết bằng làm mượt Gaussian trọng số bình phương biên độ (với $\sigma_k = 1.25^k\thinspace\sigma$ theo tầng tỷ lệ $k$, mặc định $\sigma = 2.0\text{ px}$):
 
-     $$
-     \tilde{\Delta\phi} = \frac{G_\sigma \ast (A^2 \cdot \Delta\phi_f)}{G_\sigma \ast A^2 + \varepsilon}
-     $$
+$$
+\widetilde{\Delta\phi} = \frac{G _ {\sigma_k} \ast (A^2 \cdot \Delta\phi_f)}{G _ {\sigma_k} \ast A^2 + \varepsilon}
+$$
+
 3. **Ước lượng tần số Sub-Hz bằng Nội suy Parabol trên phổ Log-Magnitude (`V5`):**
-   - Quanh bin cực đại $k^*$ của phổ biên độ log $L(k) = \ln(|X[k]| + \varepsilon)$, độ lệch dưới 1 bin được tính giải tích:
+   - Quanh bin cực đại $k^{\ast}$ của phổ biên độ log $L(k) = \ln(\lvert X[k] \rvert + \varepsilon)$, độ lệch dưới 1 bin được tính giải tích:
 
-     $$
-     \delta_k = \frac{1}{2}\,\frac{L(k^*-1) - L(k^*+1)}{L(k^*-1) - 2L(k^*) + L(k^*+1)}, \qquad \hat{f}_{V5} = (k^* + \delta_k)\,\Delta f
-     $$
+$$
+\delta_k = \frac{1}{2}\thinspace\frac{L(k^{\ast} - 1) - L(k^{\ast} + 1)}{L(k^{\ast} - 1) - 2L(k^{\ast}) + L(k^{\ast} + 1)}, \qquad \hat{f} _ {V5} = (k^{\ast} + \delta_k)\thinspace\Delta f
+$$
+
 4. **Khuếch đại pha có giới hạn (`Phase Clamping`):**
-   - Nhân pha đã lọc với hệ số $\alpha$ và kẹp biên độ $|\alpha\,\tilde{\Delta\phi}| \le \phi_{\max}$ (mặc định $\pi\text{ rad}$) để ngăn hiện tượng gãy pha (*phase wrap artifacts*) trước khi tái tạo ngược CSP.
+   - Nhân pha đã lọc với hệ số $\alpha$ và kẹp biên độ $\lvert \alpha\thinspace \widetilde{\Delta\phi} \rvert \le \phi _ {\max}$ (mặc định $\pi\text{ rad}$) để ngăn hiện tượng gãy pha (*phase wrap artifacts*) trước khi tái tạo ngược CSP.
 
 ![Ngân hàng bộ lọc Complex Steerable Pyramid và kiểm chứng tái tạo hoàn hảo alpha=0](docs/assets/csp_filterbank_and_reconstruction.png)
 
@@ -156,17 +158,17 @@ phase-video-vibrometry ui --host 127.0.0.1 --port 8000 --no-browser
 
 Toàn bộ số liệu dưới đây khớp chính xác **100.0%** với [`docs/benchmarks/eval_summary.json`](docs/benchmarks/eval_summary.json), [`docs/benchmarks/synthetic_ablation.csv`](docs/benchmarks/synthetic_ablation.csv) và [`docs/benchmarks/real_videos_eval.csv`](docs/benchmarks/real_videos_eval.csv). Báo cáo chi tiết 7 kịch bản và mã SHA-256 xem tại [`docs/evaluation.md`](docs/evaluation.md).
 
-### 1. Kiểm chứng Tái tạo Hoàn hảo CSP ($\alpha = 0$)
+### 1. Kiểm chứng Tái tạo Hoàn hảo CSP (α = 0)
 
 | Chỉ số kiểm chứng ($\alpha = 0$) | Giá trị thực đo | Tiêu chí nghiệm thu | Trạng thái |
 | :--- | :---: | :---: | :---: |
-| **Max Absolute Error** $\|I_{\text{rec}} - I\|_\infty$ | `1.705e-13` | $< 10^{-10}$ | **PASS** |
-| **RMSE** | `4.747e-14` | $< 10^{-10}$ | **PASS** |
-| **Zero-Amp Reconstruction PSNR (dB)** | `314.6 dB` | $> 120\text{ dB}$ | **PASS** |
+| **Max Absolute Error** $\lVert I _ {\text{rec}} - I \rVert _ \infty$ | `1.705e-13` | $\lt 10^{-10}$ | **PASS** |
+| **RMSE** | `4.747e-14` | $\lt 10^{-10}$ | **PASS** |
+| **Zero-Amp Reconstruction PSNR (dB)** | `314.6 dB` | $\gt 120\text{ dB}$ | **PASS** |
 
 ### 2. Bảng Ablation `V1–V5` trên 7 Kịch bản Dao động Sub-Pixel Tổng hợp
 
-Bộ benchmark cố định seed ($N = 128$ khung, $64 \times 64$, $f_s = 100\text{ Hz}$, $\Delta f = 0.78125\text{ Hz}$, $A_0 \in \{0.02, 0.05, 0.15\}\text{ px}$, $\sigma \in \{0.0, 2.0, 4.0\}\text{ DN}$):
+Bộ benchmark cố định seed ($N = 128$ khung, $64 \times 64$, $f_s = 100\text{ Hz}$, $\Delta f = 0.78125\text{ Hz}$, $A_0 \in \lbrace 0.02, 0.05, 0.15 \rbrace\text{ px}$, $\sigma_n \in \lbrace 0.0, 2.0, 4.0 \rbrace\text{ DN}$):
 
 | Cấu hình | Thành phần thuật toán | Mean MAE (Hz) $\downarrow$ | Max Err (Hz) $\downarrow$ | Mean Rel Err (%) $\downarrow$ | Mean Peak SNR (dB) $\uparrow$ | Mean Mag PSNR (dB) $\uparrow$ | Mean Mag SSIM $\uparrow$ | Runtime (ms/frame) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -180,7 +182,7 @@ Bộ benchmark cố định seed ($N = 128$ khung, $64 \times 64$, $f_s = 100\te
 
 ### 3. Đánh giá trên 4 Video Thực tế MIT CSAIL
 
-| Video | Độ phân giải | Container FPS → True $f_s$ | Dải lọc (Hz) | $\hat{f}_{V5}$ (Hz) | Peak SNR `V5` (dB) | $\hat{f}_{V1}$ (Hz) / SNR `V1` | Dải tham chiếu vật lý | Trạng thái |
+| Video | Độ phân giải | Container FPS → True $f_s$ | Dải lọc (Hz) | $\hat{f} _ {V5}$ (Hz) | Peak SNR `V5` (dB) | $\hat{f} _ {V1}$ (Hz) / SNR `V1` | Dải tham chiếu vật lý | Trạng thái |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :---: |
 | **`guitar.mp4`** | `432x192` | `29.97` → **`600.0 Hz`** | `70.0–125.0` | **`80.8969`** | **`27.38`** | `80.0000` / `7.94 dB` | `72.0–115.0 Hz` (Dây E2 ~82.4 Hz) | **PASS** |
 | **`crane_crop.avi`** | `280x280` | `24.00` → **`24.0 Hz`** | `0.18–0.60` | **`0.2229`** | **`20.43`** | `0.2233` / `8.14 dB` | `0.20–0.45 Hz` (Dao động cần cẩu) | **PASS** |
